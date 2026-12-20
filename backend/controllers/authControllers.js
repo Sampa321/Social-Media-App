@@ -19,12 +19,12 @@ export async function signup(req, res) {
 
         if(!name || !email || !password)
         {
-            return res.status(401).json({success : false, message : "Name, Email and Password fields required"})
+            return res.status(400).json({success : false, message : "Name, Email and Password fields required"})
         }
 
         if(!validator.isEmail(email))
         {
-            return res.status(401).json({success : false, message : "Enter correct email !"})
+            return res.status(400).json({success : false, message : "Enter correct email !"})
         }
 
         if(password.length  < 5)
@@ -32,6 +32,13 @@ export async function signup(req, res) {
             return res.status(401).json({success : false, message : "Enter a Strong passwoed !!"})
         }
 
+
+        const existingUser = await User.findOne({email});
+
+        if(existingUser)
+        {
+            return res.status(409).json({success : false, message : "Email already registered!!"});
+        }
 
         // Convert original password to hash string that hacker can't able the actual password
         let hashPassword = await bcrypt.hash(password, 10)
@@ -48,8 +55,8 @@ export async function signup(req, res) {
         // save user
         await user.save();
         const msg = "Welcome to Our Website , "+ name + " !! Enjoy !!"
-       await sendQuickMail("Welcome to Social Media App" , email , msg )
-        return res.json({success : true, message : "Signup successful!!✅"});
+        await sendQuickMail("Welcome to Social Media App" , email , msg )
+        return res.status(201).json({success : true, message : "Signup successful!!✅"});
     }
     catch(error)
     {
@@ -58,62 +65,123 @@ export async function signup(req, res) {
 }
 
 
-export async function login(req, res) {
-    try{
-        let {email, password} = req.body;
 
-        if(!email || !password)
-        {
-            res.status(401).json({success : false, message : "Email and password missing!!"})
+export async function login(req, res) {
+    try {
+        let { email, password } = req.body;
+
+        if (!email || !password) {
+            return res.status(400).json({
+                success: false,
+                message: "Email and password are required"
+            });
         }
-        email = email.trim();
+
+        email = email.trim().toLowerCase();
         password = password.trim();
 
-        if(!email || !password)
-        {
-            res.status(401).json({success : false, message : "Email and password field required!!"})
+        if (!validator.isEmail(email)) {
+            return res.status(400).json({
+                success: false,
+                message: "Enter a valid email"
+            });
         }
 
-        if(!validator.isEmail(email))
-        {
-            res.status(401).json({success : false, message : "Enter correct email!!"})
+        if (password.length < 5) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid password"
+            });
         }
 
-        if(password.length < 5)
-        {
-            res.status(401).json({success : false, message : "Enter strong password!!"})
+        const foundUser = await User.findOne({ email });
+
+        if (!foundUser) {
+            return res.status(404).json({
+                success: false,
+                message: "User does not exist"
+            });
         }
 
+        const isSamePassword = await bcrypt.compare(
+            password,
+            foundUser.password
+        );
 
-        // Find user which email this because email is unique
-        let foundUser = await User.findOne({email})
-        if(!foundUser)
-        {
-            return res.status(404).json({success : false, message : "User doesn't exists"})
+        if (!isSamePassword) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid credentials"
+            });
         }
 
+        const secret = process.env.SECRET;
 
-        // check two password same or not
-        let isSamePassword = await bcrypt.compare(password, foundUser.password);;
-        if(!isSamePassword)
-        {
-            return res.status(404).json({success: false, message : "Invalid Creadentails"})
+        if (!secret) {
+            throw new Error("JWT SECRET is missing");
         }
 
-        // token create
-        let secret = process.env.SECRET;
-        const token = jwt.sign({id : foundUser._id}, secret)   
-        res.cookie('token',token)   // token expire after 7 days
-        return res.json({success : true, message : foundUser + " Login successful!!"})
-    }
-    catch(error){
-        res.status(500).json({success : false, message : "Internal server error "+ error.message})
+        const token = jwt.sign(
+            { id: foundUser._id },
+            secret,
+            { expiresIn: "7d" }
+        );
+
+        const isProduction = process.env.NODE_ENV === "production";
+
+        res.cookie("token", token, {
+            httpOnly: true,
+            secure: isProduction,
+            sameSite: isProduction ? "none" : "lax",
+            maxAge: 7 * 24 * 60 * 60 * 1000,
+            path: "/"
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Login successful",
+            user: {
+                id: foundUser._id,
+                name: foundUser.name,
+                email: foundUser.email,
+                image: foundUser.image
+            }
+        });
+
+    } catch (error) {
+        console.error("Login error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: error.message || "Internal server error"
+        });
     }
 }
 
 
+
 export async function logout(req, res) {
-    // clear cookie
-    res.clearCookie('token');
-   return res.json({success : true, message : "Logout successful!!"})
+    try {
+        const isProduction = process.env.NODE_ENV === "production";
+
+        res.clearCookie("token", {
+            httpOnly: true,
+            secure: isProduction,
+            sameSite: isProduction ? "none" : "lax",
+            path: "/"
+        });
+
+        return res.status(200).json({
+            success: true,
+            message: "Logout successful"
+        });
+
+    } catch (error) {
+        console.error("Logout error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Logout failed"
+        });
+    }
 }

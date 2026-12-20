@@ -18,7 +18,7 @@ const connectionSchema = mongoose.Schema({
         required : true,
         default : "pending"
     }
-})
+}, { timestamps: true })
 
 
 const connectionModel = mongoose.model("Connections", connectionSchema)

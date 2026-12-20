@@ -1,6 +1,6 @@
 import React from 'react'
 
-export default function Connections() {
+export default function PostCard() {
   return (
     <div>
       

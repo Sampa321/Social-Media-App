@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const postSchema = mongoose.Schema({
     userId : {
         type : mongoose.Schema.Types.ObjectId,
+        ref : "User",
         required : true
     },
     desc :{
@@ -15,7 +16,7 @@ const postSchema = mongoose.Schema({
         type : [mongoose.Schema.Types.ObjectId],   // Bacause i like possible from one id
         default : [],
     }
-}, {timeStamps : true})
+}, {timestamps : true})
 
 
 

@@ -331,3 +331,13 @@ export default authRouter;
   - added authRoutes
   - added signup functions
   - added bcrypt for password 
+
+
+
+
+
+npm install multer cloudinary  ->direct image upload from your computer 
+
+
+
+Socket.IO is a JavaScript library that allows your Meetly app to send and receive messages instantly between users without refreshing the page.

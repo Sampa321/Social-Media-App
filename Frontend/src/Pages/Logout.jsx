@@ -1,30 +1,34 @@
- import React from 'react'
+import React, { useEffect } from 'react'
+import { useNavigate } from 'react-router-dom';
+import { apiRequest } from '../Service/api';
 
-export default function Logout() {
-  async  function logoutWork() {
-    const BACKEND_URL = import.meta.env.VITE_BACKEND_URL;
-     try {
-        
-                const res  = await fetch(BACKEND_URL + "/auth/logout", {
-                  method : 'POST',
-                  credentials: 'include', 
-                })
-                const data = await res.json()
-               
-                alert(data.message)
+export default function Logout({setUser}) {
+  const navigate = useNavigate();
 
-            
-       } catch (error) {
-        console.log(error);
-       }
-  }
+  useEffect(() => {
+    async function logoutWork() {
+      try {
+        const data = await apiRequest("/auth/logout", {
+          method: 'POST'
+        }) 
+         setUser(null);
+        alert(data.message || "Logged out successfully!")
+        navigate("/login");
+
+      } catch (error) {
+        console.error("Logout failed:", error);
+        alert(error.message || "Logout failed!");
+        navigate("/");
+      } 
+    }
+    logoutWork();
+  }, [setUser, navigate]);
+
   return (
-    <div className=' flex justify-center items-center h-[90vh]'>
-      <div className="w-[120px]">
-         <button onClick={logoutWork} className="w-full mb-3 bg-indigo-500 hover:bg-indigo-600 transition-all active:scale-95 py-2.5 rounded text-white font-medium cursor-pointer">
-          Log Out
-        </button>
-      </div>
-    </div>
+    <div className="flex justify-center items-center h-[90vh]">
+            <p className="text-lg font-semibold">
+                Logging out...
+            </p>
+        </div>
   )
 }
