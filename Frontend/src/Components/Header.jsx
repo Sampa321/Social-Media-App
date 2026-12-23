@@ -1,7 +1,7 @@
 
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Sun, Moon, UserCircle, LogOut, Bell, House, Newspaper, MessageCircle, icons } from "lucide-react";
+import { Sun, Moon, UserCircle, LogIn, LogOut, Bell, House, Newspaper, MessageCircle, icons } from "lucide-react";
 import { useTheme } from "../Context/ThemeContext";
 import { apiRequest } from "../Service/api";
 
@@ -70,7 +70,7 @@ export default function Header({ user, setUser }) {
         { name: "Home", path: "/", icon: House },
         { name: "Feeds", path: "/feeds", icon: Newspaper },
         { name: "Chat", path: "/chat", icon: MessageCircle },
-        ...(!user ? [{ name: "Login", path: "/login" }] : []),
+        ...(!user ? [{ name: "Login", path: "/login", icon : LogIn }] : []),
 
     ];
 
