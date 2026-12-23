@@ -20,6 +20,8 @@ export default function Friends() {
     const [search, setSearch] = useState("");
     const [error, setError] = useState("");
     const [actionLoading, setActionLoading] = useState("");
+    const [confirmUser, setConfirmUser] = useState(null);
+    const [sentRequests, setSentRequests] = useState([]);
 
     // Fetch all friend-related data
     async function fetchFriendsData() {
@@ -33,11 +35,12 @@ export default function Friends() {
                 setCurrentUserId(profileData.user._id);
             }
 
-            const [suggestionData, requestData, friendData] =
+            const [suggestionData, requestData, friendData, sendRequestsData] =
                 await Promise.all([
                     apiRequest("/connection/friends-suggestion"),
                     apiRequest("/connection/all-request"),
-                    apiRequest("/connection/friends")
+                    apiRequest("/connection/friends"),
+                    apiRequest("/connection/send-requests")
                 ]);
 
             if (suggestionData.success) {
@@ -50,6 +53,10 @@ export default function Friends() {
 
             if (friendData.success) {
                 setFriends(friendData.friends || []);
+            }
+
+            if (sendRequestsData.success) {
+                setSentRequests(sendRequestsData.requests || []);
             }
 
         } catch (error) {
@@ -136,6 +143,55 @@ export default function Friends() {
         }
     }
 
+    // withdraw send friend request
+    async function handleWithdraw(connectionId) {
+        try {
+            setActionLoading(connectionId);
+
+            const data = await apiRequest("/connection/withdraw", {
+                method: "DELETE",
+                body: JSON.stringify({ connectionId })
+            });
+
+            if (!data.success) {
+                throw new Error(data.message);
+            }
+
+            await fetchFriendsData();
+
+        } catch (error) {
+            alert(error.message);
+        } finally {
+            setActionLoading("");
+        }
+    }
+
+
+    // unfriend 
+    async function handleUnfriend(connectionId) {
+        try {
+            setActionLoading(connectionId);
+
+            const data = await apiRequest("/connection/unfriend", {
+                method: "DELETE",
+                body: JSON.stringify({ connectionId })
+            });
+
+            if (!data.success) {
+                throw new Error(data.message);
+            }
+
+            alert(data.message);
+
+            await fetchFriendsData();
+
+        } catch (error) {
+            alert(error.message);
+        } finally {
+            setActionLoading("");
+        }
+    }
+
     const filteredSuggestions = suggestions.filter(user =>
         user.name?.toLowerCase().includes(search.toLowerCase())
     );
@@ -151,6 +207,63 @@ export default function Friends() {
     return (
         <div className="min-h-screen bg-gray-50 px-4 py-8 dark:bg-gray-950">
             <div className="mx-auto max-w-6xl">
+                {/* Friend Request Confirmation Modal */}
+                {confirmUser && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+
+                        <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl dark:bg-gray-900">
+
+                            <div className="mb-4 flex items-center gap-3">
+                                <img
+                                    src={confirmUser.image || "https://placehold.co/60x60"}
+                                    alt={confirmUser.name}
+                                    className="h-14 w-14 rounded-full object-cover"
+                                />
+
+                                <div>
+                                    <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+                                        Send Friend Request
+                                    </h2>
+
+                                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                                        {confirmUser.name}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <p className="mb-6 text-gray-600 dark:text-gray-300">
+                                Are you sure you want to send a friend request to{" "}
+                                <span className="font-semibold">
+                                    {confirmUser.name}
+                                </span>?
+                            </p>
+
+                            <div className="flex justify-end gap-3">
+
+                                <button
+                                    onClick={() => setConfirmUser(null)}
+                                    className="rounded-lg bg-gray-200 px-4 py-2 text-gray-700 hover:bg-gray-300 dark:bg-gray-700 dark:text-white"
+                                >
+                                    Cancel
+                                </button>
+
+                                <button
+                                    onClick={async () => {
+                                        await handleSendRequest(confirmUser._id);
+                                        setConfirmUser(null);
+                                    }}
+                                    disabled={actionLoading === confirmUser._id}
+                                    className="flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:opacity-50"
+                                >
+                                    <UserPlus size={17} />
+                                    Confirm
+                                </button>
+
+                            </div>
+
+                        </div>
+                    </div>
+                )}
 
                 {/* Header */}
                 <div className="mb-8">
@@ -231,6 +344,59 @@ export default function Friends() {
                     )}
                 </section>
 
+                {/* Sent Friend Requests */}
+                <section className="mb-10">
+                    <h2 className="mb-4 text-xl font-semibold text-gray-800 dark:text-white">
+                        Sent Friend Requests ({sentRequests.length})
+                    </h2>
+
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {sentRequests.map(connection => {
+                            const friend = connection.toUserId;
+
+                            return (
+                                <div
+                                    key={connection._id}
+                                    className="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-900"
+                                >
+                                    {/* Friend Profile */}
+                                    <Link
+                                        to={`/users/${friend._id}`}
+                                        className="flex items-center gap-3"
+                                    >
+                                        <img
+                                            src={friend.image || "https://placehold.co/60x60"}
+                                            alt={friend.name}
+                                            className="h-14 w-14 rounded-full object-cover"
+                                        />
+
+                                        <div>
+                                            <h3 className="font-semibold text-gray-900 dark:text-white">
+                                                {friend.name}
+                                            </h3>
+
+                                            <p className="text-sm text-gray-500 dark:text-gray-400">
+                                                {friend.city || friend.email}
+                                            </p>
+                                        </div>
+                                    </Link>
+
+                                    {/* Withdraw Request Button */}
+                                    <button
+                                        onClick={() => handleWithdraw(connection._id)}
+                                        disabled={actionLoading === connection._id}
+                                        className="mt-4 w-full rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-600 disabled:opacity-50"
+                                    >
+                                        {actionLoading === connection._id
+                                            ? "Withdrawing..."
+                                            : "Withdraw Request"}
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+
                 {/* Friend Suggestions */}
                 <section className="mb-10">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -285,7 +451,7 @@ export default function Friends() {
                                     </div>
 
                                     <button
-                                        onClick={() => handleSendRequest(user._id)}
+                                        onClick={() => setConfirmUser(user)}
                                         disabled={actionLoading === user._id}
                                         className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-white hover:bg-indigo-700 disabled:opacity-50"
                                     >
@@ -311,42 +477,53 @@ export default function Friends() {
                         </p>
                     ) : (
                         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    {friends.map(connection => {
-        const friend =
-            String(connection.fromUserId._id) === String(currentUserId)
-                ? connection.toUserId
-                : connection.fromUserId;
+                            {friends.map(connection => {
+                                const friend =
+                                    String(connection.fromUserId._id) === String(currentUserId)
+                                        ? connection.toUserId
+                                        : connection.fromUserId;
 
-        return (
-            <div
-                key={connection._id}
-                className="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-900"
-            >
-                {/* Clickable Friend Profile */}
-                <Link
-                    to={`/users/${friend._id}`}
-                    className="flex items-center gap-3"
-                >
-                    <img
-                        src={friend.image || "https://placehold.co/60x60"}
-                        alt={friend.name}
-                        className="h-14 w-14 rounded-full object-cover"
-                    />
+                                return (
+                                    <div
+                                        key={connection._id}
+                                        className="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-900"
+                                    >
+                                        {/* Clickable Friend Profile */}
+                                        <Link
+                                            to={`/users/${friend._id}`}
+                                            className="flex items-center gap-3"
+                                        >
+                                            <img
+                                                src={friend.image || "https://placehold.co/60x60"}
+                                                alt={friend.name}
+                                                className="h-14 w-14 rounded-full object-cover"
+                                            />
 
-                    <div>
-                        <h3 className="font-semibold text-gray-900 hover:text-indigo-600 dark:text-white">
-                            {friend.name}
-                        </h3>
+                                            <div>
+                                                <h3 className="font-semibold text-gray-900 hover:text-indigo-600 dark:text-white">
+                                                    {friend.name}
+                                                </h3>
 
-                        <p className="text-sm text-gray-500 dark:text-gray-400">
-                            {friend.city || friend.email}
-                        </p>
-                    </div>
-                </Link>
-            </div>
-        );
-    })}
-</div>
+                                                <p className="text-sm text-gray-500 dark:text-gray-400">
+                                                    {friend.city || friend.email}
+                                                </p>
+                                            </div>
+                                        </Link>
+
+                                        {/* Unfriend Button */}
+                                        <button
+                                            onClick={() => handleUnfriend(connection._id)}
+                                            disabled={actionLoading === connection._id}
+                                            className="mt-4 w-full rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-600 disabled:opacity-50"
+                                        >
+                                            {actionLoading === connection._id
+                                                ? "Removing..."
+                                                : "Unfriend"}
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
                     )}
                 </section>
 

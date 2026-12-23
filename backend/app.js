@@ -9,6 +9,7 @@ import connectionRouter from "./routes/connectionRouter.js";
 import postRouter from "./routes/postRouter.js";
 import chatRouter from "./routes/chatRouter.js";
 import followRouter from "./routes/FollowRoutes.js";
+import notificationRouter from "./routes/notificationRoutes.js";
 
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -41,21 +42,46 @@ app.set("io", io);
 // Authenticate Socket.IO connections
 io.use(socketAuth);
 
+
+const onlineUsers = new Map();
+
+
 // Socket connection
 io.on("connection", (socket) => {
-
     const userId = socket.user._id.toString();
 
-    // Join private user room
+    console.log("🟢 SOCKET CONNECTED:", userId);
+
     socket.join(`user_${userId}`);
 
-    console.log(`User connected: ${userId}`);
+    if (!onlineUsers.has(userId)) {
+        onlineUsers.set(userId, new Set());
+    }
+
+    onlineUsers.get(userId).add(socket.id);
+
+    console.log("👥 ONLINE USERS:", Array.from(onlineUsers.keys()));
+
+    socket.emit("getOnlineUsers", Array.from(onlineUsers.keys()));
+
+    socket.broadcast.emit("userOnline", userId);
 
     socket.on("disconnect", () => {
-        console.log(`User disconnected: ${userId}`);
-    });
+        const userSockets = onlineUsers.get(userId);
 
+        if (userSockets) {
+            userSockets.delete(socket.id);
+
+            if (userSockets.size === 0) {
+                onlineUsers.delete(userId);
+                io.emit("userOffline", userId);
+
+                console.log("🔴 SOCKET DISCONNECTED:", userId);
+            }
+        }
+    });
 });
+
 
 // Middleware
 app.use(express.json());
@@ -86,6 +112,7 @@ app.use("/connection", connectionRouter);
 app.use("/post", postRouter);
 app.use("/chat", chatRouter);
 app.use("/follow", followRouter);
+app.use("/notification", notificationRouter);
 
 // 404 handler
 app.use((req, res) => {

@@ -142,7 +142,7 @@ export default function PublicProfile() {
                         {updating
                             ? "Please wait..."
                             : profile.isFollowing
-                                ? "Following"
+                                ? "unfollow"
                                 : "Follow"
                         }
                     </button>

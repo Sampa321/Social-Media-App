@@ -1,6 +1,8 @@
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { apiRequest } from "../Service/api";
+import EmojiPicker from "emoji-picker-react";
+import { useNavigate } from "react-router-dom";
 
 import {
     Search,
@@ -12,12 +14,18 @@ import {
     Smile,
     MessageCircle,
     Users,
-    LoaderCircle
+    LoaderCircle,
+    ArrowLeft,
+    X,
+    FileText
 } from "lucide-react";
 
 import socket from "../Service/socket";
 
+
+
 export default function Chat() {
+    const navigate = useNavigate();
 
     const [chats, setChats] = useState([]);
     const [selectedChat, setSelectedChat] = useState(null);
@@ -31,6 +39,27 @@ export default function Chat() {
     const [loading, setLoading] = useState(true);
     const [sending, setSending] = useState(false);
     const [error, setError] = useState("");
+
+    const [onlineUsers, setOnlineUsers] = useState([]);
+    const [unreadCounts, setUnreadCounts] = useState({});
+
+    const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+    const [selectedFile, setSelectedFile] = useState(null);
+    const [uploading, setUploading] = useState(false);
+
+    const fileInputRef = useRef(null);
+    const messagesEndRef = useRef(null);
+
+
+
+    const selectedChatIdRef = useRef(null);
+
+    useEffect(() => {
+        selectedChatIdRef.current = selectedChat?._id
+            ? String(selectedChat._id)
+            : null;
+    }, [selectedChat?._id]);
+
 
     // Fetch accepted friends
     useEffect(() => {
@@ -84,59 +113,134 @@ export default function Chat() {
 
 
 
+    useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({
+        behavior: "smooth"
+    });
+}, [messages]);
 
-// Connect to Socket.IO and receive messages
-useEffect(() => {
-    if (!currentUserId) return;
 
-    socket.connect();
+    // Connect to Socket.IO and receive messages
+    useEffect(() => {
+        if (!currentUserId) return;
 
-    function handleReceiveMessage(newMessage) {
-        // Update conversation preview
-        setChats(prev =>
-            prev.map(chat =>
-                String(chat._id) === String(newMessage.senderId)
-                    ? {
-                        ...chat,
-                        lastMessage: newMessage.text,
-                        time: new Date(newMessage.createdAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit"
-                        })
-                    }
-                    : chat
-            )
-        );
+        socket.connect();
 
-        // Add message only if that conversation is open
-        if (
-            selectedChat &&
-            String(selectedChat._id) === String(newMessage.senderId)
-        ) {
-            setMessages(prev => {
-                const alreadyExists = prev.some(
-                    msg => String(msg._id) === String(newMessage._id)
-                );
+        function handleReceiveMessage(newMessage) {
+            // Get sender ID safely
+            const senderId = String(
+                newMessage.senderId?._id ?? newMessage.senderId
+            );
 
-                return alreadyExists ? prev : [...prev, newMessage];
-            });
+            // Get currently selected chat
+            const activeChatId = selectedChatIdRef.current;
+
+            // Check whether sender's chat is currently open
+            const isChatOpen = activeChatId === senderId;
+
+            console.log("📩 Received message:", newMessage);
+            console.log("👤 Sender ID:", senderId);
+            console.log("💬 Active Chat ID:", activeChatId);
+            console.log("🔔 Is chat open:", isChatOpen);
+
+            // Update last message preview
+            setChats(prev =>
+                prev.map(chat =>
+                    String(chat._id) === senderId
+                        ? {
+                            ...chat,
+                            lastMessage: newMessage.text ||
+    (newMessage.media?.type === "image" ? "📷 Photo" :
+        newMessage.media?.type === "video" ? "🎥 Video" :
+            newMessage.media?.name || "📎 File"),
+                            time: new Date(newMessage.createdAt).toLocaleTimeString([], {
+                                hour: "2-digit",
+                                minute: "2-digit"
+                            })
+                        }
+                        : chat
+                )
+            );
+
+            // If conversation is open, add message to chat window
+            if (isChatOpen) {
+                setMessages(prev => {
+                    const alreadyExists = prev.some(
+                        msg => String(msg._id) === String(newMessage._id)
+                    );
+
+                    return alreadyExists
+                        ? prev
+                        : [...prev, newMessage];
+                });
+            } else {
+                // Increase unread count
+                setUnreadCounts(prev => {
+                    const newCount = (prev[senderId] || 0) + 1;
+
+                    console.log("🔔 Unread count:", newCount);
+
+                    return {
+                        ...prev,
+                        [senderId]: newCount
+                    };
+                });
+            }
         }
-    }
 
-    function handleSocketError(error) {
-        console.error("Socket connection error:", error.message);
-        setError("Real-time connection failed. Please check your login.");
-    }
+        // Handle socket connection error
+        function handleSocketError(error) {
+            console.error("Socket connection error:", error.message);
+            setError("Real-time connection failed. Please check your login.");
+        }
 
-    socket.on("receiveMessage", handleReceiveMessage);
-    socket.on("connect_error", handleSocketError);
 
-    return () => {
-        socket.off("receiveMessage", handleReceiveMessage);
-        socket.off("connect_error", handleSocketError);
-        socket.disconnect();
-    };
-}, [currentUserId, selectedChat?._id]);
+
+
+
+        // Handle initial online users
+        function handleOnlineUsers(users) {
+            console.log("📥 ONLINE USERS EVENT:", users);
+
+            setOnlineUsers(users.map(String));
+        }
+
+        // Handle user coming online
+        function handleUserOnline(userId) {
+            console.log("🟢 USER ONLINE EVENT:", userId);
+
+            setOnlineUsers(prev =>
+                prev.includes(String(userId))
+                    ? prev
+                    : [...prev, String(userId)]
+            );
+        }
+
+        // Handle user going offline
+        function handleUserOffline(userId) {
+            setOnlineUsers(prev =>
+                prev.filter(id => id !== String(userId))
+            );
+        }
+
+        // Register socket events
+        socket.on("receiveMessage", handleReceiveMessage);
+        socket.on("connect_error", handleSocketError);
+        socket.on("getOnlineUsers", handleOnlineUsers);
+        socket.on("userOnline", handleUserOnline);
+        socket.on("userOffline", handleUserOffline);
+
+        // Cleanup socket events
+        return () => {
+            socket.off("receiveMessage", handleReceiveMessage);
+            socket.off("connect_error", handleSocketError);
+            socket.off("getOnlineUsers", handleOnlineUsers);
+            socket.off("userOnline", handleUserOnline);
+            socket.off("userOffline", handleUserOffline);
+
+            socket.disconnect();
+        };
+    }, [currentUserId]);
 
 
 
@@ -152,7 +256,7 @@ useEffect(() => {
         async function fetchMessages() {
             try {
                 console.log("Selected Chat:", selectedChat);
-console.log("Selected Chat ID:", selectedChat?._id);
+                console.log("Selected Chat ID:", selectedChat?._id);
                 setError("");
 
                 const data = await apiRequest(`/chat/${selectedChat._id}`);
@@ -227,6 +331,94 @@ console.log("Selected Chat ID:", selectedChat?._id);
         }
     }
 
+
+
+    function handleFileSelect(e) {
+        const file = e.target.files?.[0];
+
+        if (!file) return;
+
+        if (file.size > 25 * 1024 * 1024) {
+            setError("File size must be less than 25 MB.");
+            e.target.value = "";
+            return;
+        }
+
+        setSelectedFile(file);
+        setError("");
+        e.target.value = "";
+    }
+
+    function addEmoji(emojiData) {
+        setMessage(prev => prev + emojiData.emoji);
+    }
+
+    async function sendChatMessage(e) {
+        e.preventDefault();
+
+        if ((!message.trim() && !selectedFile) || !selectedChat || uploading) {
+            return;
+        }
+
+        try {
+            setUploading(true);
+            setError("");
+
+            const formData = new FormData();
+
+            formData.append("receiverId", selectedChat._id);
+            formData.append("text", message.trim());
+
+            if (selectedFile) {
+                formData.append("file", selectedFile);
+            }
+
+            const data = await apiRequest("/chat/send", {
+                method: "POST",
+                body: formData
+            });
+
+            if (data.success) {
+                setMessages(prev => {
+                    if (prev.some(msg => String(msg._id) === String(data.data._id))) {
+                        return prev;
+                    }
+
+                    return [...prev, data.data];
+                });
+
+                setMessage("");
+                setSelectedFile(null);
+                setShowEmojiPicker(false);
+
+                setChats(prev =>
+                    prev.map(chat =>
+                        String(chat._id) === String(selectedChat._id)
+                            ? {
+                                ...chat,
+                                lastMessage: data.data.text ||
+                                    (data.data.media?.type === "image" ? "📷 Photo" :
+                                        data.data.media?.type === "video" ? "🎥 Video" :
+                                            data.data.media?.name || "📎 File"),
+                                time: new Date(data.data.createdAt).toLocaleTimeString([], {
+                                    hour: "2-digit",
+                                    minute: "2-digit"
+                                })
+                            }
+                            : chat
+                    )
+                );
+            }
+
+        } catch (error) {
+            console.error("Send chat message error:", error);
+            setError(error.message);
+        } finally {
+            setUploading(false);
+        }
+    }
+
+
     // Loading screen
     if (loading) {
         return (
@@ -243,9 +435,8 @@ console.log("Selected Chat ID:", selectedChat?._id);
 
                 {/* Sidebar */}
                 <aside
-                    className={`w-full border-r border-gray-200 dark:border-gray-800 md:w-80 md:flex-shrink-0 ${
-                        selectedChat ? "hidden md:flex" : "flex"
-                    } flex-col`}
+                    className={`w-full border-r border-gray-200 dark:border-gray-800 md:w-80 md:flex-shrink-0 ${selectedChat ? "hidden md:flex" : "flex"
+                        } flex-col`}
                 >
 
                     <div className="border-b border-gray-200 p-5 dark:border-gray-800">
@@ -281,12 +472,18 @@ console.log("Selected Chat ID:", selectedChat?._id);
 
                             <button
                                 key={chat._id}
-                                onClick={() => setSelectedChat(chat)}
-                                className={`flex w-full items-center gap-3 border-b border-gray-100 p-4 text-left transition hover:bg-indigo-50 dark:border-gray-800 dark:hover:bg-gray-800 ${
-                                    selectedChat?._id === chat._id
-                                        ? "bg-indigo-50 dark:bg-gray-800"
-                                        : ""
-                                }`}
+                                onClick={() => {
+                                    setSelectedChat(chat);
+
+                                    setUnreadCounts(prev => ({
+                                        ...prev,
+                                        [String(chat._id)]: 0
+                                    }));
+                                }}
+                                className={`flex w-full items-center gap-3 border-b border-gray-100 p-4 text-left transition hover:bg-indigo-50 dark:border-gray-800 dark:hover:bg-gray-800 ${selectedChat?._id === chat._id
+                                    ? "bg-indigo-50 dark:bg-gray-800"
+                                    : ""
+                                    }`}
                             >
 
                                 <div className="relative flex-shrink-0">
@@ -297,7 +494,7 @@ console.log("Selected Chat ID:", selectedChat?._id);
                                         className="h-12 w-12 rounded-full object-cover"
                                     />
 
-                                    {chat.online && (
+                                    {onlineUsers.includes(String(chat._id)) && (
                                         <span className="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-green-500 dark:border-gray-900" />
                                     )}
 
@@ -305,17 +502,25 @@ console.log("Selected Chat ID:", selectedChat?._id);
 
                                 <div className="min-w-0 flex-1">
 
-                                    <div className="flex justify-between gap-2">
 
+                                    <div className="flex justify-between gap-2">
                                         <h3 className="truncate font-semibold text-gray-800 dark:text-white">
                                             {chat.name}
                                         </h3>
 
-                                        <span className="text-xs text-gray-400">
-                                            {chat.time}
-                                        </span>
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xs text-gray-400">
+                                                {chat.time}
+                                            </span>
 
+                                            {unreadCounts[String(chat._id)] > 0 && (
+                                                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-green-500 px-1 text-xs font-bold text-white">
+                                                    {unreadCounts[String(chat._id)]}
+                                                </span>
+                                            )}
+                                        </div>
                                     </div>
+
 
                                     <p className="truncate text-sm text-gray-500 dark:text-gray-400">
                                         {chat.lastMessage}
@@ -339,9 +544,8 @@ console.log("Selected Chat ID:", selectedChat?._id);
 
                 {/* Chat Window */}
                 <section
-                    className={`${
-                        selectedChat ? "flex" : "hidden md:flex"
-                    } min-w-0 flex-1 flex-col`}
+                    className={`${selectedChat ? "flex" : "hidden md:flex"
+                        } min-w-0 flex-1 flex-col`}
                 >
 
                     {selectedChat ? (
@@ -362,7 +566,8 @@ console.log("Selected Chat ID:", selectedChat?._id);
                                     <img
                                         src={selectedChat.image || "https://placehold.co/100x100"}
                                         alt={selectedChat.name}
-                                        className="h-11 w-11 rounded-full object-cover"
+                                        onClick={() => navigate(`/users/${selectedChat._id}`)}
+                                        className="h-11 w-11 cursor-pointer rounded-full object-cover hover:opacity-80"
                                     />
 
                                     <div>
@@ -371,8 +576,15 @@ console.log("Selected Chat ID:", selectedChat?._id);
                                             {selectedChat.name}
                                         </h3>
 
-                                        <p className="text-xs text-green-500">
-                                            {selectedChat.online ? "Online" : "Offline"}
+                                        <p
+                                            className={`text-xs ${onlineUsers.includes(String(selectedChat._id))
+                                                ? "text-green-500"
+                                                : "text-gray-400"
+                                                }`}
+                                        >
+                                            {onlineUsers.includes(String(selectedChat._id))
+                                                ? "Online"
+                                                : "Offline"}
                                         </p>
 
                                     </div>
@@ -408,43 +620,77 @@ console.log("Selected Chat ID:", selectedChat?._id);
                                     </p>
                                 ) : (
                                     messages.map(msg => {
-
+const senderId = msg.senderId?._id ?? msg.senderId;
                                         const isMine =
-                                            String(msg.senderId) === String(currentUserId);
+                                            String(senderId) === String(currentUserId);
 
                                         return (
                                             <div
                                                 key={msg._id}
-                                                className={`flex ${
-                                                    isMine ? "justify-end" : "justify-start"
-                                                }`}
+                                                className={`flex ${isMine ? "justify-end" : "justify-start"
+                                                    }`}
                                             >
 
+
                                                 <div
-                                                    className={`max-w-[80%] rounded-2xl px-4 py-3 sm:max-w-[65%] ${
-                                                        isMine
+                                                    className={`max-w-[80%] rounded-2xl px-4 py-3 sm:max-w-[65%] ${isMine
                                                             ? "rounded-br-sm bg-indigo-600 text-white"
                                                             : "rounded-bl-sm bg-white text-gray-800 shadow-sm dark:bg-gray-800 dark:text-white"
-                                                    }`}
-                                                >
-
-                                                    <p className="break-words text-sm">
-                                                        {msg.text}
-                                                    </p>
-
-                                                    <p
-                                                        className={`mt-1 text-right text-[10px] ${
-                                                            isMine
-                                                                ? "text-indigo-200"
-                                                                : "text-gray-400"
                                                         }`}
-                                                    >
+                                                >
+                                                    {msg.text && (
+                                                        <p className="break-words whitespace-pre-wrap text-sm">
+                                                            {msg.text}
+                                                        </p>
+                                                    )}
+
+                                                    {msg.media?.url && (
+                                                        <div className="mt-2">
+
+                                                            {msg.media.type === "image" && (
+                                                                <a href={msg.media.url} target="_blank" rel="noreferrer">
+                                                                    <img
+                                                                        src={msg.media.url}
+                                                                        alt="Shared image"
+                                                                        className="max-h-72 max-w-full rounded-xl object-contain"
+                                                                    />
+                                                                </a>
+                                                            )}
+
+                                                            {msg.media.type === "video" && (
+                                                                <video
+                                                                    src={msg.media.url}
+                                                                    controls
+                                                                    className="max-h-72 max-w-full rounded-xl"
+                                                                />
+                                                            )}
+
+                                                            {msg.media.type === "file" && (
+                                                                <a
+                                                                    href={msg.media.url}
+                                                                    target="_blank"
+                                                                    rel="noreferrer"
+                                                                    className="flex items-center gap-2 rounded-lg bg-black/10 p-3 underline"
+                                                                >
+                                                                    <FileText size={22} />
+                                                                    <span className="break-all text-sm">
+                                                                        {msg.media.name || "Download file"}
+                                                                    </span>
+                                                                </a>
+                                                            )}
+
+                                                        </div>
+                                                    )}
+
+                                                    <div ref={messagesEndRef} />
+
+                                                    <p className={`mt-1 text-right text-[10px] ${isMine ? "text-indigo-200" : "text-gray-400"
+                                                        }`}>
                                                         {new Date(msg.createdAt).toLocaleTimeString([], {
                                                             hour: "2-digit",
                                                             minute: "2-digit"
                                                         })}
                                                     </p>
-
                                                 </div>
 
                                             </div>
@@ -454,43 +700,115 @@ console.log("Selected Chat ID:", selectedChat?._id);
 
                             </div>
 
-                            {/* Message Input */}
+
+
                             <form
-                                onSubmit={sendMessage}
-                                className="flex items-center gap-3 border-t border-gray-200 p-4 dark:border-gray-800"
+                                onSubmit={sendChatMessage}
+                                className="relative border-t border-gray-200 p-4 dark:border-gray-800"
                             >
+                                {showEmojiPicker && (
+                                    <div className="absolute bottom-20 left-4 z-50">
+                                        <EmojiPicker onEmojiClick={addEmoji} />
+                                    </div>
+                                )}
 
-                                <Paperclip
-                                    className="hidden cursor-pointer text-gray-400 sm:block"
-                                    size={21}
-                                />
+                                {selectedFile && (
+    <div className="mb-3 flex items-center gap-3 rounded-xl border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-800">
 
-                                <Smile
-                                    className="hidden cursor-pointer text-gray-400 sm:block"
-                                    size={21}
-                                />
+        {/* Image preview */}
+        {selectedFile.type.startsWith("image/") ? (
+            <img
+                src={URL.createObjectURL(selectedFile)}
+                alt="Selected preview"
+                className="h-20 w-20 rounded-lg object-cover"
+            />
+        ) : selectedFile.type.startsWith("video/") ? (
+            <video
+                src={URL.createObjectURL(selectedFile)}
+                className="h-20 w-20 rounded-lg object-cover"
+                controls
+            />
+        ) : (
+            <div className="flex h-20 w-20 items-center justify-center rounded-lg bg-indigo-100 dark:bg-gray-700">
+                <FileText size={30} className="text-indigo-600" />
+            </div>
+        )}
+
+        {/* File name */}
+        <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-gray-800 dark:text-white">
+                {selectedFile.name}
+            </p>
+            <p className="text-xs text-gray-500">
+                {(selectedFile.size / 1024).toFixed(1)} KB
+            </p>
+        </div>
+
+        {/* Remove button */}
+        <button
+            type="button"
+            onClick={() => setSelectedFile(null)}
+            className="rounded-full p-2 text-red-500 hover:bg-red-100 dark:hover:bg-gray-700"
+            title="Remove file"
+        >
+            <X size={20} />
+        </button>
+
+    </div>
+)}
 
                                 <input
-                                    type="text"
-                                    placeholder="Type your message..."
-                                    value={message}
-                                    onChange={e => setMessage(e.target.value)}
-                                    className="min-w-0 flex-1 rounded-full bg-gray-100 px-5 py-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white"
+                                    type="file"
+                                    ref={fileInputRef}
+                                    onChange={handleFileSelect}
+                                    accept="image/*,video/mp4,video/webm,video/quicktime,.pdf,.doc,.docx,.xls,.xlsx,.txt,.zip"
+                                    className="hidden"
                                 />
 
-                                <button
-                                    type="submit"
-                                    disabled={!message.trim() || sending}
-                                    className="rounded-full bg-indigo-600 p-3 text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                                >
-                                    {sending ? (
-                                        <LoaderCircle size={19} className="animate-spin" />
-                                    ) : (
-                                        <Send size={19} />
-                                    )}
-                                </button>
+                                <div className="flex items-center gap-3">
 
+                                    <button
+                                        type="button"
+                                        onClick={() => fileInputRef.current?.click()}
+                                        className="text-gray-500 hover:text-indigo-600"
+                                    >
+                                        <Paperclip size={22} />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowEmojiPicker(prev => !prev)}
+                                        className="text-gray-500 hover:text-indigo-600"
+                                    >
+                                        <Smile size={22} />
+                                    </button>
+
+                                    <input
+                                        type="text"
+                                        placeholder="Type your message..."
+                                        value={message}
+                                        onChange={e => setMessage(e.target.value)}
+                                        className="min-w-0 flex-1 rounded-full bg-gray-100 px-5 py-3 text-sm outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-gray-800 dark:text-white"
+                                    />
+
+                                    <button
+                                        type="submit"
+                                        disabled={(!message.trim() && !selectedFile) || uploading}
+                                        className="rounded-full bg-indigo-600 p-3 text-white disabled:opacity-50"
+                                    >
+                                        {uploading
+                                            ? <LoaderCircle size={19} className="animate-spin" />
+                                            : <Send size={19} />
+                                        }
+                                    </button>
+                                </div>
                             </form>
+
+
+                             
+
+                               
+                                     
 
                         </>
                     ) : (

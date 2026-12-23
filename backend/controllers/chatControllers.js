@@ -1,24 +1,62 @@
-
 import Message from "../Models/Message.js";
 import User from "../Models/User.js";
+import cloudinary from "../configs/cloudinary.js";
+import { Readable } from "stream";
+
+// Upload file to Cloudinary
+function uploadToCloudinary(file) {
+    return new Promise((resolve, reject) => {
+        let resourceType = "raw";
+
+        if (file.mimetype.startsWith("image/")) {
+            resourceType = "image";
+        } else if (file.mimetype.startsWith("video/")) {
+            resourceType = "video";
+        }
+
+        const uploadStream = cloudinary.uploader.upload_stream(
+            {
+                folder: "meetly-chat",
+                resource_type: resourceType,
+                timeout: 120000
+            },
+            (error, result) => {
+                if (error) {
+                    return reject(error);
+                }
+
+                resolve(result);
+            }
+        );
+
+        Readable.from(file.buffer).pipe(uploadStream);
+    });
+}
+
 
 // Send a message
 export async function sendMessage(req, res) {
     try {
         const senderId = req.user._id;
-        const { receiverId, text } = req.body;
+        const { receiverId, text } = req.body || {};
 
-        if (!receiverId || !text?.trim()) {
+        const trimmedText = text?.trim() || "";
+
+        console.log("Receiver:", receiverId);
+        console.log("Text:", trimmedText);
+        console.log("File:", req.file?.originalname);
+
+        if (!receiverId || (!trimmedText && !req.file)) {
             return res.status(400).json({
                 success: false,
-                message: "Receiver ID and message are required!"
+                message: "Receiver ID and message text or media are required!"
             });
         }
 
-        if (senderId.toString() === receiverId) {
+        if (senderId.toString() === receiverId.toString()) {
             return res.status(400).json({
                 success: false,
-                message: "You cannot send a message to yourself!"
+                message: "You cannot message yourself!"
             });
         }
 
@@ -31,18 +69,42 @@ export async function sendMessage(req, res) {
             });
         }
 
+        let media = undefined;
+
+        // Upload file to Cloudinary
+        if (req.file) {
+            const result = await uploadToCloudinary(req.file);
+
+            const mediaType = req.file.mimetype.startsWith("image/")
+                ? "image"
+                : req.file.mimetype.startsWith("video/")
+                    ? "video"
+                    : "file";
+
+            media = {
+                url: result.secure_url,
+                type: mediaType,
+                name: req.file.originalname
+            };
+        }
+
+        // Save message
         const newMessage = await Message.create({
             senderId,
             receiverId,
-            text: text.trim()
+            text: trimmedText,
+            media
         });
 
+        // Emit real-time message
+        const io = req.app.get("io");
 
-        // Get Socket.IO instance
-const io = req.app.get("io");
-
-// Send message to receiver's private room
-io.to(`user_${receiverId}`).emit("receiveMessage", newMessage);
+        if (io) {
+            io.to(`user_${receiverId.toString()}`).emit(
+                "receiveMessage",
+                newMessage
+            );
+        }
 
         return res.status(201).json({
             success: true,
@@ -55,11 +117,10 @@ io.to(`user_${receiverId}`).emit("receiveMessage", newMessage);
 
         return res.status(500).json({
             success: false,
-            message: "Internal server error!"
+            message: error.message || "Internal server error!"
         });
     }
 }
-
 
 // Get conversation messages
 export async function getMessages(req, res) {

@@ -2,6 +2,7 @@
 import mongoose from "mongoose";
 import Connection from "../Models/Connection.js";
 import User from "../Models/User.js";
+import Notification from "../Models/Notification.js";
 
 // 1. Send connection request
 export async function sendConnection(req, res) {
@@ -51,6 +52,20 @@ export async function sendConnection(req, res) {
             toUserId,
             status: "pending"
         });
+
+        // Create notification
+        try {
+            await Notification.create({
+                senderId: fromUserId,
+                receiverId: toUserId,
+                type: "friend_request",
+                message: `${req.user.name} sent you a friend request`,
+                relatedId: connectionObj._id
+            });
+        } catch (notificationError) {
+            console.error("Notification error:", notificationError);
+        }
+
 
         return res.status(201).json({
             success: true,
@@ -292,6 +307,122 @@ export async function friendSuggestions(req, res) {
 
     } catch (error) {
         console.error("Friend suggestions error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+}
+
+
+
+//Unfriend a user
+export async function unfriendConnection(req, res) {
+    try {
+        const { connectionId } = req.body;
+        const currentUserId = req.user._id;
+
+        if (!mongoose.isValidObjectId(connectionId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid connection ID"
+            });
+        }
+
+        const connection = await Connection.findById(connectionId);
+
+        if (!connection) {
+            return res.status(404).json({
+                success: false,
+                message: "Friendship does not exist!"
+            });
+        }
+
+        // Check whether current user belongs to this connection
+        const isParticipant =
+            connection.fromUserId.equals(currentUserId) ||
+            connection.toUserId.equals(currentUserId);
+
+        if (!isParticipant) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot unfriend this user!"
+            });
+        }
+
+        // Only accepted connections can be removed
+        if (connection.status !== "accepted") {
+            return res.status(400).json({
+                success: false,
+                message: "This connection is not an accepted friendship"
+            });
+        }
+
+        await Connection.findByIdAndDelete(connectionId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Friend removed successfully!"
+        });
+
+    } catch (error) {
+        console.error("Unfriend error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error"
+        });
+    }
+}
+
+// 9. Withdraw sent connection request
+export async function withdrawConnection(req, res) {
+    try {
+        const { connectionId } = req.body;
+        const currentUserId = req.user._id;
+
+        if (!mongoose.isValidObjectId(connectionId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid connection ID"
+            });
+        }
+
+        const connection = await Connection.findById(connectionId);
+
+        if (!connection) {
+            return res.status(404).json({
+                success: false,
+                message: "Connection request not found!"
+            });
+        }
+
+        // Only the sender can withdraw
+        if (!connection.fromUserId.equals(currentUserId)) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot withdraw this request!"
+            });
+        }
+
+        // Only pending requests can be withdrawn
+        if (connection.status !== "pending") {
+            return res.status(400).json({
+                success: false,
+                message: "This request is no longer pending"
+            });
+        }
+
+        await Connection.findByIdAndDelete(connectionId);
+
+        return res.status(200).json({
+            success: true,
+            message: "Friend request withdrawn successfully!"
+        });
+
+    } catch (error) {
+        console.error("Withdraw connection error:", error);
 
         return res.status(500).json({
             success: false,

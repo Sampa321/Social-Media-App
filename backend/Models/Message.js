@@ -1,3 +1,4 @@
+
 import mongoose from "mongoose";
 
 const messageSchema = new mongoose.Schema(
@@ -17,7 +18,23 @@ const messageSchema = new mongoose.Schema(
         text: {
             type: String,
             trim: true,
-            required: true
+            default: ""
+        },
+
+        media: {
+            url: {
+                type: String,
+                default: ""
+            },
+            type: {
+                type: String,
+                enum: ["image", "video", "file", ""],
+                default: ""
+            },
+            name: {
+                type: String,
+                default: ""
+            }
         },
 
         isRead: {

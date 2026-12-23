@@ -1,7 +1,7 @@
 
 import { useState, useEffect } from "react";
 import { apiRequest } from "./Service/api.js";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Navigate } from "react-router-dom";
 
 import Home from "./Pages/Home.jsx";
 import Login from "./Pages/Login.jsx";
@@ -14,6 +14,15 @@ import Chat from "./Pages/Chat.jsx";
 import Friends from "./Pages/Friends.jsx";
 import PublicProfile from "./Pages/PublicProfile.jsx";
 import FollowList from "./Pages/FollowList.jsx";
+import Notifications from "./Pages/Notifications.jsx";
+
+function ProtectedRoute({ user, children }) {
+    if (!user) {
+        return <Navigate to="/login" replace />;
+    }
+
+    return children;
+}
 
 export default function App() {
     const [user, setUser] = useState(null);
@@ -70,13 +79,13 @@ export default function App() {
 
                 <Route path="/signup" element={<Signup />} />
 
-                <Route path="/feeds" element={<Feeds user={user} />} />
+                <Route path="/feeds" element={<ProtectedRoute user={user}><Feeds user={user} /></ProtectedRoute>} />
 
-                <Route path="/profile" element={<Profile />} />
+                <Route path="/profile" element={<ProtectedRoute user={user}><Profile /></ProtectedRoute>} />
 
-                <Route path="/chat" element={<Chat />} />
+                <Route path="/chat" element={<ProtectedRoute user={user}><Chat /></ProtectedRoute>} />
 
-                <Route path="/friends" element={<Friends />} />
+                <Route path="/friends" element={<ProtectedRoute user={user}><Friends /></ProtectedRoute>} />
 
                 <Route path="/users/:userId" element={<PublicProfile />} />
 
@@ -89,6 +98,15 @@ export default function App() {
                     path="/users/:userId/following"
                     element={<FollowList />}
                 />
+
+                <Route
+    path="/notifications"
+    element={
+        <ProtectedRoute user={user}>
+            <Notifications />
+        </ProtectedRoute>
+    }
+/>
             </Routes>
         </div>
     );

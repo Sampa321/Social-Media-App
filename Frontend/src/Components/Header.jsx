@@ -1,9 +1,9 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Sun, Moon, UserCircle, LogOut } from "lucide-react";
+import { Sun, Moon, UserCircle, LogOut, Bell, House, Newspaper, MessageCircle, icons } from "lucide-react";
 import { useTheme } from "../Context/ThemeContext";
-
+import { apiRequest } from "../Service/api";
 
 export default function Header({ user, setUser }) {
     console.log("Header user:", user);
@@ -13,17 +13,70 @@ export default function Header({ user, setUser }) {
     const { darkMode, toggleTheme } = useTheme();
     const [profileOpen, setProfileOpen] = useState(false);
 
+
+
+    const [notificationCount, setNotificationCount] = useState(0);
+
+    useEffect(() => {
+        if (!user) {
+            setNotificationCount(0);
+            return;
+        }
+
+        async function fetchUnreadNotifications() {
+            try {
+                const data = await apiRequest("/notification");
+
+                if (data.success) {
+                    const unreadCount = (data.notifications || []).filter(
+                        notification => !notification.isRead
+                    ).length;
+
+                    setNotificationCount(unreadCount);
+                }
+            } catch (error) {
+                console.error("Unread notification error:", error);
+            }
+        }
+
+        fetchUnreadNotifications();
+
+        const handleNotificationUpdate = () => {
+            fetchUnreadNotifications();
+        };
+
+        window.addEventListener(
+            "notificationsUpdated",
+            handleNotificationUpdate
+        );
+
+        const interval = setInterval(
+            fetchUnreadNotifications,
+            10000
+        );
+
+        return () => {
+            window.removeEventListener(
+                "notificationsUpdated",
+                handleNotificationUpdate
+            );
+
+            clearInterval(interval);
+        };
+    }, [user]);
+
+
     const items = [
-        { name: "Home", path: "/" },
-        { name: "Feeds", path: "/feeds" },
-        { name: "Chat", path: "/chat" },
+        { name: "Home", path: "/", icon: House },
+        { name: "Feeds", path: "/feeds", icon: Newspaper },
+        { name: "Chat", path: "/chat", icon: MessageCircle },
         ...(!user ? [{ name: "Login", path: "/login" }] : []),
 
     ];
 
     const handleLogout = () => {
         setProfileOpen(false);
-        navigate("/login");
+        navigate("/logout");
     };
 
     return (
@@ -34,16 +87,22 @@ export default function Header({ user, setUser }) {
             </Link>
 
             <div className="flex gap-5 items-center">
-                {items.map((item) => (
-                    <Link key={item.path} to={item.path}>
-                        <div className={`text-lg px-3 py-2 rounded-lg cursor-pointer text-white ${location.pathname === item.path
-                                ? "bg-blue-700"
-                                : "bg-gray-600 hover:bg-gray-700"
-                            }`}>
-                            {item.name}
-                        </div>
-                    </Link>
-                ))}
+                {items.map((item) => {
+                    const Icon = item.icon;
+
+                    return (
+                        <Link key={item.path} to={item.path}>
+                            <div title={item.name}
+                                className={`flex items-center gap-2 text-lg px-3 py-2 rounded-lg cursor-pointer text-white transition ${location.pathname === item.path
+                                        ? "bg-blue-700"
+                                        : "bg-gray-600 hover:bg-gray-700"
+                                    }`}
+                            >
+                                {Icon && <Icon size={22} />}
+                            </div>
+                        </Link>
+                    );
+                })}
 
                 {/* Theme Toggle */}
                 <button
@@ -56,6 +115,27 @@ export default function Header({ user, setUser }) {
                         : <Moon size={22} className="text-gray-800 dark:text-white" />
                     }
                 </button>
+
+
+
+                {/* Notification Icon */}
+                {user && (
+                    <Link
+                        to="/notifications"
+                        className="relative p-2 rounded-full bg-gray-600 text-white hover:bg-blue-700"
+                        title="Notifications"
+                    >
+                        <Bell size={24} />
+
+                        {notificationCount > 0 && (
+                            <span className="absolute top-0 right-0 z-50 flex items-center justify-center min-w-[22px] h-[22px] px-1 rounded-full bg-red-600 text-white text-xs font-bold shadow-lg">
+                                {notificationCount > 99 ? "99+" : notificationCount}
+                            </span>
+                        )}
+                    </Link>
+                )}
+
+
 
                 {/* Profile icon on right side */}
                 {user && (

@@ -1,4 +1,4 @@
-import Post from "../Models/Posts.js"
+import Post from "../Models/Post.js"
 import cloudinary from "../configs/cloudinary.js";
 
 export async function getAllPosts(req, res) {
@@ -203,6 +203,319 @@ export async function updatePost(req, res)
             message: "Post updated successfully",
             post
         });
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error: " + error.message
+        });
+    }
+}
+
+
+
+
+export async function addComment(req, res) {
+    try {
+        const { postId, text } = req.body;
+
+        if (!postId || !text?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Post ID and comment are required"
+            });
+        }
+
+        const post = await Post.findById(postId);
+
+        if (!post) {
+            return res.status(404).json({
+                success: false,
+                message: "Post not found"
+            });
+        }
+
+        const comment = {
+            userId: req.user._id,
+            text: text.trim(),
+            createdAt: new Date()
+        };
+
+        post.comments.push(comment);
+        await post.save();
+
+        const updatedPost = await Post.findById(postId)
+            .populate("comments.userId", "name image");
+
+        const addedComment = updatedPost.comments[
+            updatedPost.comments.length - 1
+        ];
+
+        return res.status(201).json({
+            success: true,
+            message: "Comment added successfully",
+            comment: addedComment
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error: " + error.message
+        });
+    }
+}
+
+
+export async function getComments(req, res) {
+    try {
+        const { postId } = req.params;
+
+        const post = await Post.findById(postId)
+            .populate("comments.userId", "name image");
+
+        if (!post) {
+            return res.status(404).json({
+                success: false,
+                message: "Post not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            comments: post.comments
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error: " + error.message
+        });
+    }
+}
+
+
+export async function deleteComment(req, res) {
+    try {
+        const { postId, commentId } = req.body;
+
+        if (!postId || !commentId) {
+            return res.status(400).json({
+                success: false,
+                message: "Post ID and comment ID are required"
+            });
+        }
+
+        const post = await Post.findById(postId);
+
+        if (!post) {
+            return res.status(404).json({
+                success: false,
+                message: "Post not found"
+            });
+        }
+
+        const comment = post.comments.id(commentId);
+
+        if (!comment) {
+            return res.status(404).json({
+                success: false,
+                message: "Comment not found"
+            });
+        }
+
+        if (!comment.userId.equals(req.user._id)) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot delete this comment"
+            });
+        }
+
+        comment.deleteOne();
+        await post.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Comment deleted successfully"
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error: " + error.message
+        });
+    }
+}
+
+
+export async function editComment(req, res) {
+    try {
+        const { postId, commentId, text } = req.body;
+
+        if (!postId || !commentId || !text?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Post ID, comment ID and text are required"
+            });
+        }
+
+        const post = await Post.findById(postId);
+
+        if (!post) {
+            return res.status(404).json({
+                success: false,
+                message: "Post not found"
+            });
+        }
+
+        const comment = post.comments.id(commentId);
+
+        if (!comment) {
+            return res.status(404).json({
+                success: false,
+                message: "Comment not found"
+            });
+        }
+
+        if (String(comment.userId) !== String(req.user._id)) {
+            return res.status(403).json({
+                success: false,
+                message: "You cannot edit this comment"
+            });
+        }
+
+        comment.text = text.trim();
+
+        await post.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Comment updated successfully",
+            comment
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+}
+
+
+
+export async function replyToComment(req, res) {
+    try {
+        const { postId, commentId, text } = req.body;
+
+        if (!postId || !commentId || !text?.trim()) {
+            return res.status(400).json({
+                success: false,
+                message: "Post ID, comment ID and reply text are required"
+            });
+        }
+
+        const post = await Post.findById(postId);
+
+        if (!post) {
+            return res.status(404).json({
+                success: false,
+                message: "Post not found"
+            });
+        }
+
+        const parentComment = post.comments.id(commentId);
+
+        if (!parentComment) {
+            return res.status(404).json({
+                success: false,
+                message: "Parent comment not found"
+            });
+        }
+
+        const reply = {
+            userId: req.user._id,
+            text: text.trim(),
+            parentComment: parentComment._id,
+            likes: [],
+            createdAt: new Date()
+        };
+
+        post.comments.push(reply);
+
+        await post.save();
+
+        const updatedPost = await Post.findById(postId)
+            .populate("comments.userId", "name image");
+
+        const addedReply = updatedPost.comments[
+            updatedPost.comments.length - 1
+        ];
+
+        return res.status(201).json({
+            success: true,
+            message: "Reply added successfully",
+            reply: addedReply
+        });
+
+    } catch (error) {
+        return res.status(500).json({
+            success: false,
+            message: "Internal server error: " + error.message
+        });
+    }
+}
+
+
+
+// Like comment of another parent comment
+export async function likeComment(req, res) {
+    try {
+        const { postId, commentId } = req.body;
+        const userId = req.user._id;
+
+        if (!postId || !commentId) {
+            return res.status(400).json({
+                success: false,
+                message: "Post ID and comment ID are required"
+            });
+        }
+
+        const post = await Post.findById(postId);
+
+        if (!post) {
+            return res.status(404).json({
+                success: false,
+                message: "Post not found"
+            });
+        }
+
+        const comment = post.comments.id(commentId);
+
+        if (!comment) {
+            return res.status(404).json({
+                success: false,
+                message: "Comment not found"
+            });
+        }
+
+        const alreadyLiked = comment.likes.some(
+            id => String(id) === String(userId)
+        );
+
+        if (alreadyLiked) {
+            comment.likes.pull(userId);
+        } else {
+            comment.likes.push(userId);
+        }
+
+        await post.save();
+
+        return res.status(200).json({
+            success: true,
+            message: alreadyLiked ? "Comment unliked" : "Comment liked",
+            likes: comment.likes,
+            isLiked: !alreadyLiked
+        });
+
     } catch (error) {
         return res.status(500).json({
             success: false,

@@ -5,7 +5,8 @@ import { apiRequest } from "../Service/api";
 import {
     Users,
     MessageCircle,
-    Heart
+    Heart,
+    HeartOff
 } from "lucide-react";
 
 export default function Login({ setUser }) {
@@ -13,6 +14,8 @@ export default function Login({ setUser }) {
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [loading, setLoading] = useState(false); 
+    const [showPassword, setShowPassword] = useState(false);
+    
     const navigate = useNavigate();
 
     // Login function
@@ -239,31 +242,43 @@ export default function Login({ setUser }) {
 
 
                         {/* Password */}
+<div>
+    <label className="block text-sm font-semibold
+    text-gray-700 dark:text-gray-300 mb-2">
+        Password
+    </label>
 
-                        <div>
+    <div className="relative">
+        <input
+            type={showPassword ? "text" : "password"}
+            placeholder="Enter your password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            className="w-full px-4 py-3 pr-12 rounded-xl
+            border border-gray-300 dark:border-gray-700
+            bg-gray-50 dark:bg-gray-800
+            text-gray-900 dark:text-white
+            placeholder-gray-400
+            outline-none focus:ring-2
+            focus:ring-blue-500
+            transition"
+        />
 
-                            <label className="block text-sm font-semibold
-                            text-gray-700 dark:text-gray-300 mb-2">
-                                Password
-                            </label>
-
-                            <input
-                                type="password"
-                                placeholder="Enter your password"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                                required
-                                className="w-full px-4 py-3 rounded-xl
-                                border border-gray-300 dark:border-gray-700
-                                bg-gray-50 dark:bg-gray-800
-                                text-gray-900 dark:text-white
-                                placeholder-gray-400
-                                outline-none focus:ring-2
-                                focus:ring-blue-500
-                                transition"
-                            />
-
-                        </div>
+        <button
+            type="button"
+            onClick={() => setShowPassword(prev => !prev)}
+            className="absolute right-4 top-1/2 -translate-y-1/2
+            text-pink-500 hover:text-red-500 transition"
+        >
+            {showPassword ? (
+                <HeartOff size={22} />
+            ) : (
+                <Heart size={22} fill="currentColor" />
+            )}
+        </button>
+    </div>
+</div>
 
 
                         {/* Login button */}
