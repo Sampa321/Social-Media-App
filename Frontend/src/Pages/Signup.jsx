@@ -1,6 +1,8 @@
 
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { HeartOff, Heart } from "lucide-react";
+
 
 export default function Signup() {
   const [name, setName] = useState("");
@@ -203,60 +205,89 @@ export default function Signup() {
               />
             </div>
 
-            <div>
-              <label className="block text-sm font-semibold mb-2
-                                text-gray-700 dark:text-gray-300">
-                Password
-              </label>
+            
+{/* Password */}
+<div>
+  <label className="block text-sm font-semibold mb-2
+                    text-gray-700 dark:text-gray-300">
+    Password
+  </label>
 
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Create a password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  autoComplete="new-password"
-                  className="w-full px-4 py-3 pr-20 rounded-xl border
-                             border-gray-300 dark:border-gray-700
-                             bg-gray-50 dark:bg-gray-900
-                             text-gray-900 dark:text-white outline-none
-                             focus:ring-2 focus:ring-indigo-500"
-                />
+  <div className="relative">
+    <input
+      type={showPassword ? "text" : "password"}
+      placeholder="Create a password"
+      value={password}
+      onChange={e => setPassword(e.target.value)}
+      required
+      autoComplete="new-password"
+      className="w-full px-4 py-3 pr-12 rounded-xl border
+                 border-gray-300 dark:border-gray-700
+                 bg-gray-50 dark:bg-gray-900
+                 text-gray-900 dark:text-white outline-none
+                 focus:ring-2 focus:ring-indigo-500"
+    />
 
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-4 top-1/2 -translate-y-1/2
-                             text-indigo-600 text-sm font-semibold"
-                >
-                  {showPassword ? "Hide" : "Show"}
-                </button>
-              </div>
+    <button
+      type="button"
+      onClick={() => setShowPassword(!showPassword)}
+      className="absolute right-4 top-1/2 -translate-y-1/2
+            text-pink-500 hover:text-red-500 transition" 
+    >
+      {showPassword ? (
+  <HeartOff size={22} />
+              ) : (
+                  <Heart size={22} fill="currentColor" />
+)}
+    </button>
+  </div>
 
-              <p className="text-xs text-gray-500 mt-2">
-                Minimum 5 characters.
-              </p>
-            </div>
+  <p className="text-xs text-gray-500 mt-2">
+    Minimum 5 characters.
+  </p>
+</div>
 
-            <div>
-              <label className="block text-sm font-semibold mb-2
-                                text-gray-700 dark:text-gray-300">
-                Confirm Password
-              </label>
+{/* Confirm Password */}
+<div>
+  <label className="block text-sm font-semibold mb-2
+                    text-gray-700 dark:text-gray-300">
+    Confirm Password
+  </label>
 
-              <input
-                type={showPassword ? "text" : "password"}
-                placeholder="Confirm your password"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                autoComplete="new-password"
-                className="w-full px-4 py-3 rounded-xl border
-                           border-gray-300 dark:border-gray-700
-                           bg-gray-50 dark:bg-gray-900
-                           text-gray-900 dark:text-white outline-none
-                           focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
+  <div className="relative">
+    <input
+      type={showPassword ? "text" : "password"}
+      placeholder="Confirm your password"
+      value={confirmPassword}
+      onChange={e => setConfirmPassword(e.target.value)}
+      autoComplete="new-password"
+      className="w-full px-4 py-3 pr-12 rounded-xl border
+                 border-gray-300 dark:border-gray-700
+                 bg-gray-50 dark:bg-gray-900
+                 text-gray-900 dark:text-white outline-none
+                 focus:ring-2 focus:ring-indigo-500"
+    />
+
+    <button
+      type="button"
+      onClick={() => setShowPassword(!showPassword)}
+      className="absolute right-4 top-1/2 -translate-y-1/2
+                 text-pink-500 hover:text-pink-700 hover:scale-110 active:scale-90 transition"
+      aria-label={showPassword ? "Hide password" : "Show password"}
+    >
+      {showPassword ? (
+  <HeartOff
+    size={22}
+  />
+) : (
+  <Heart
+    size={22}
+    fill="currentColor"
+  />
+)}
+    </button>
+  </div>
+</div>
 
             {error && (
               <p className="text-sm text-red-600 bg-red-50
