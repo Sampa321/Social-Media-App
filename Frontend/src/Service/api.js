@@ -6,31 +6,45 @@ export async function apiRequest(endpoint, options = {}) {
         throw new Error("Backend URL is not configured. Check your .env file.");
     }
 
-    const isFormData = options.body instanceof FormData;
+    try {
+        const isFormData = options.body instanceof FormData;
 
-    const response = await fetch(`${API_URL}${endpoint}`, {
-        ...options,
-        credentials: "include",
-        headers: {
-            ...(isFormData ? {} : {"Content-Type": "application/json"}),
-      
-            ...options.headers
+        const response = await fetch(`${API_URL}${endpoint}`, {
+            ...options,
+            credentials: "include",
+            headers: {
+                ...(isFormData ? {} : { "Content-Type": "application/json" }),
+                ...options.headers
+            }
+        });
+
+        const text = await response.text();
+
+        let data;
+
+        try {
+            data = JSON.parse(text);
+        } catch {
+            throw new Error(
+                "Backend returned an invalid response. Check the backend terminal."
+            );
         }
-    });
 
-    const text = await response.text();
+        if (!response.ok) {
+            throw new Error(data.message || "Something went wrong");
+        }
 
-let data;
+        return data;
 
-try {
-    data = JSON.parse(text);
-} catch {
-    throw new Error("Backend returned an invalid response. Check the backend terminal.");
-}
+    } catch (error) {
+        console.error("API Request Error:", error);
 
-    if (!response.ok) {
-        throw new Error(data.message || "Something went wrong");
+        if (error instanceof TypeError) {
+            throw new Error(
+                "Unable to connect to server. Check your backend URL and server status."
+            );
+        }
+
+        throw error;
     }
-
-    return data;
 }
