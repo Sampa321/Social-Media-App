@@ -10,6 +10,7 @@ import {
     LoaderCircle
 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 export default function Friends() {
     const [suggestions, setSuggestions] = useState([]);
@@ -22,6 +23,8 @@ export default function Friends() {
     const [actionLoading, setActionLoading] = useState("");
     const [confirmUser, setConfirmUser] = useState(null);
     const [sentRequests, setSentRequests] = useState([]);
+
+    const navigate = useNavigate();
 
     // Fetch all friend-related data
     async function fetchFriendsData() {
@@ -85,7 +88,6 @@ export default function Friends() {
                 throw new Error(data.message);
             }
 
-            alert(data.message);
             await fetchFriendsData();
 
         } catch (error) {
@@ -160,6 +162,15 @@ export default function Friends() {
             await fetchFriendsData();
 
         } catch (error) {
+            if (
+                error.message?.toLowerCase().includes("connection request not found")
+            ) {
+                // B already rejected the request.
+                // Refresh A's sent requests to remove the stale request.
+                await fetchFriendsData();
+
+                return;
+            }
             alert(error.message);
         } finally {
             setActionLoading("");
@@ -303,7 +314,7 @@ export default function Friends() {
                                         className="rounded-xl bg-white p-5 shadow-sm dark:bg-gray-900"
                                     >
                                         <div className="flex items-center gap-3">
-                                            <img
+                                            <img to={`/users/${user._id}`}
                                                 src={user.image || "https://placehold.co/60x60"}
                                                 alt={user.name}
                                                 className="h-14 w-14 rounded-full object-cover"
@@ -497,6 +508,11 @@ export default function Friends() {
                                                 src={friend.image || "https://placehold.co/60x60"}
                                                 alt={friend.name}
                                                 className="h-14 w-14 rounded-full object-cover"
+                                                onClick={() => {const senderId = notification.senderId?._id;
+
+                                        if (senderId) {
+                                            navigate(`/users/${senderId}`);
+                                        }}}
                                             />
 
                                             <div>

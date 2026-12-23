@@ -100,13 +100,13 @@ export default function App() {
                 />
 
                 <Route
-    path="/notifications"
-    element={
-        <ProtectedRoute user={user}>
-            <Notifications />
-        </ProtectedRoute>
-    }
-/>
+                    path="/notifications"
+                    element={
+                        <ProtectedRoute user={user}>
+                            <Notifications />
+                        </ProtectedRoute>
+                    }
+                />
             </Routes>
         </div>
     );

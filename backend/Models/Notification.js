@@ -19,7 +19,7 @@ const notificationSchema = new mongoose.Schema(
             type: String,
             enum: [
                 "friend_request",
-                "friend_accept",
+                "friend_accept", 
                 "follow",
                 "like",
                 "comment",

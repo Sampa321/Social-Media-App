@@ -2,11 +2,14 @@
 import { useState, useEffect } from "react";
 import { apiRequest } from "../Service/api";
 
+import { useNavigate } from "react-router-dom";
+
 export default function Notifications() {
     const [notifications, setNotifications] = useState([]);
     const [loading, setLoading] = useState(true);
     const [actionLoading, setActionLoading] = useState("");
 
+    const navigate = useNavigate();
     async function fetchNotifications() {
         try {
             const data = await apiRequest("/notification");
@@ -24,15 +27,15 @@ export default function Notifications() {
     async function markAsRead() {
         try {
             await apiRequest("/notification/read", {
-                method: "PUT" 
+                method: "PUT"
             });
 
-          setNotifications(prev =>
-            prev.map(notification => ({
-                ...notification,
-                isRead: true
-            }))
-        );
+            setNotifications(prev =>
+                prev.map(notification => ({
+                    ...notification,
+                    isRead: true
+                }))
+            );
 
             window.dispatchEvent(new Event("notificationsUpdated"));
         } catch (error) {
@@ -70,13 +73,6 @@ export default function Notifications() {
                 throw new Error(data.message);
             }
 
-            await apiRequest("/notification/delete", {
-                method: "DELETE",
-                body: JSON.stringify({
-                    notificationId: notification._id
-                })
-            });
-
             setNotifications(prev =>
                 prev.filter(item => item._id !== notification._id)
             );
@@ -89,47 +85,74 @@ export default function Notifications() {
                     : "Friend request rejected!"
             );
         } catch (error) {
-            alert(error.message || "Something went wrong!");
+            // If the request was already accepted/rejected
+            // from the Friends page, remove the old notification.
+            if (
+                error.message?.toLowerCase().includes("connection does not exist")
+            ) {
+                try {
+                    await apiRequest("/notification/delete", {
+                        method: "DELETE",
+                        body: JSON.stringify({
+                            notificationId: notification._id
+                        })
+                    });
+
+                    setNotifications(prev =>
+                        prev.filter(item => item._id !== notification._id)
+                    );
+
+                    window.dispatchEvent(
+                        new Event("notificationsUpdated")
+                    );
+
+                } catch (deleteError) {
+                    console.error("Delete stale notification error:", deleteError);
+                    alert("Unable to remove old notification!");
+                }
+            } else {
+                alert(error.message || "Something went wrong!");
+            }
         } finally {
             setActionLoading("");
         }
     }
 
     useEffect(() => {
-    async function loadNotifications() {
-        try {
-            const data = await apiRequest("/notification");
+        async function loadNotifications() {
+            try {
+                const data = await apiRequest("/notification");
 
-            if (data.success) {
-                const allNotifications = data.notifications || [];
+                if (data.success) {
+                    const allNotifications = data.notifications || [];
 
-                // Display notifications in the page
-                setNotifications(
-                    allNotifications.map(notification => ({
-                        ...notification,
-                        isRead: true
-                    }))
-                );
+                    // Display notifications in the page
+                    setNotifications(
+                        allNotifications.map(notification => ({
+                            ...notification,
+                            isRead: true
+                        }))
+                    );
 
-                // Update database: mark all as read
-                await apiRequest("/notification/read-all", {
-                    method: "PUT"
-                });
+                    // Update database: mark all as read
+                    await apiRequest("/notification/read-all", {
+                        method: "PUT"
+                    });
 
-                // Update unread count in Header bell
-                window.dispatchEvent(
-                    new Event("notificationsUpdated")
-                );
+                    // Update unread count in Header bell
+                    window.dispatchEvent(
+                        new Event("notificationsUpdated")
+                    );
+                }
+            } catch (error) {
+                console.error("Notification error:", error);
+            } finally {
+                setLoading(false);
             }
-        } catch (error) {
-            console.error("Notification error:", error);
-        } finally {
-            setLoading(false);
         }
-    }
 
-    loadNotifications();
-}, []);
+        loadNotifications();
+    }, []);
 
 
     if (loading) {
@@ -146,6 +169,7 @@ export default function Notifications() {
                 Notifications 🔔
             </h1>
 
+
             {notifications.length === 0 ? (
                 <p className="text-gray-500 text-center">
                     No notifications yet.
@@ -155,12 +179,13 @@ export default function Notifications() {
                     {notifications.map(notification => (
                         <div
                             key={notification._id}
-                            className={`p-4 rounded-xl border dark:border-gray-700 ${
-                                notification.isRead
-                                    ? "bg-gray-100 dark:bg-gray-800"
-                                    : "bg-blue-50 dark:bg-blue-950"
-                            }`}
+                            className={`p-4 rounded-xl border dark:border-gray-700 ${notification.isRead
+                                ? "bg-gray-100 dark:bg-gray-800"
+                                : "bg-blue-50 dark:bg-blue-950"
+                                }`}
                         >
+
+
                             <div
                                 className="flex items-center gap-3 cursor-pointer"
                                 onClick={() => {
@@ -174,7 +199,14 @@ export default function Notifications() {
                                         notification.senderId?.image ||
                                         "https://placehold.co/45"
                                     }
-                                    alt=""
+                                    alt="sender Profile"
+                                    onClick={() => {
+                                        const senderId = notification.senderId?._id;
+
+                                        if (senderId) {
+                                            navigate(`/users/${senderId}`);
+                                        }
+                                    }}
                                     className="w-11 h-11 rounded-full object-cover"
                                 />
 

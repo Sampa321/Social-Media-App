@@ -1,5 +1,5 @@
 
-import mongoose from "mongoose";
+import mongoose, { connect } from "mongoose";
 import Connection from "../Models/Connection.js";
 import User from "../Models/User.js";
 import Notification from "../Models/Notification.js";
@@ -113,7 +113,7 @@ export async function getSentRequests(req, res) {
 // 3. Accept connection request
 export async function acceptConnection(req, res) {
     try {
-        const { connectionId } = req.body;
+        const { connectionId } = req.body; 
 
         if (!mongoose.isValidObjectId(connectionId)) {
             return res.status(400).json({
@@ -147,6 +147,22 @@ export async function acceptConnection(req, res) {
 
         connection.status = "accepted";
         await connection.save();
+
+        // Automatically delete related friend request notification
+        await Notification.deleteMany({
+            receiverId: req.user._id,
+            relatedId: connection._id,
+            type: "friend_request"
+        });
+
+          // Notify A that B accepted
+        await Notification.create({
+            senderId: connection.toUserId,
+            receiverId: connection.fromUserId,
+            type: "friend_accept",
+            message: `${req.user.name} accepted your friend request`,
+            relatedId: connection._id
+        });
 
         return res.status(200).json({
             success: true,
@@ -200,6 +216,15 @@ export async function rejectConnection(req, res) {
             });
         }
 
+        // Delete related friend request notification
+        await Notification.deleteMany({
+            receiverId: req.user._id,
+            relatedId: connection._id,
+            type: "friend_request"
+        });
+
+
+        // Delete rejected connection
         await Connection.findByIdAndDelete(connectionId);
 
         return res.status(200).json({
@@ -414,7 +439,20 @@ export async function withdrawConnection(req, res) {
             });
         }
 
+
+        const receiverId = connection.toUserId;
+
+
+        // Remove B's original pending friend request notification
+        await Notification.deleteMany({
+            receiverId : connection.toUserId,
+            relatedId: connection._id,
+            type: "friend_request"
+        });
+
+
         await Connection.findByIdAndDelete(connectionId);
+
 
         return res.status(200).json({
             success: true,
